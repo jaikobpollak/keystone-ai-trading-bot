@@ -1,0 +1,13 @@
+|--- RSI14 <= 73.53
+|   |--- Volatility20 <= 0.03
+|   |   |--- RSI14 <= 50.64
+|   |   |   |--- class: True
+|   |   |--- RSI14 >  50.64
+|   |   |   |--- class: True
+|   |--- Volatility20 >  0.03
+|   |   |--- Trend <= 0.08
+|   |   |   |--- class: True
+|   |   |--- Trend >  0.08
+|   |   |   |--- class: True
+|--- RSI14 >  73.53
+|   |--- class: True

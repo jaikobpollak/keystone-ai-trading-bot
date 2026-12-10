@@ -1,0 +1,10 @@
+|--- Volatility20 <= 0.02
+|   |--- Volatility20 <= 0.02
+|   |   |--- Trend <= 0.03
+|   |   |   |--- class: True
+|   |   |--- Trend >  0.03
+|   |   |   |--- class: False
+|   |--- Volatility20 >  0.02
+|   |   |--- class: True
+|--- Volatility20 >  0.02
+|   |--- class: False

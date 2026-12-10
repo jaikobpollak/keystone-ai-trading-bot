@@ -1,0 +1,22 @@
+|--- Volatility20 <= 0.01
+|   |--- RSI14 <= 62.64
+|   |   |--- RSI14 <= 46.60
+|   |   |   |--- class: True
+|   |   |--- RSI14 >  46.60
+|   |   |   |--- class: False
+|   |--- RSI14 >  62.64
+|   |   |--- Volatility20 <= 0.01
+|   |   |   |--- class: True
+|   |   |--- Volatility20 >  0.01
+|   |   |   |--- class: False
+|--- Volatility20 >  0.01
+|   |--- Volatility20 <= 0.01
+|   |   |--- RSI14 <= 50.94
+|   |   |   |--- class: True
+|   |   |--- RSI14 >  50.94
+|   |   |   |--- class: True
+|   |--- Volatility20 >  0.01
+|   |   |--- Volatility20 <= 0.02
+|   |   |   |--- class: True
+|   |   |--- Volatility20 >  0.02
+|   |   |   |--- class: True

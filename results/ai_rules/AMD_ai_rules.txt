@@ -1,0 +1,13 @@
+|--- Volatility20 <= 0.02
+|   |--- class: True
+|--- Volatility20 >  0.02
+|   |--- Price_Change_20d <= -0.13
+|   |   |--- Volatility20 <= 0.04
+|   |   |   |--- class: False
+|   |   |--- Volatility20 >  0.04
+|   |   |   |--- class: True
+|   |--- Price_Change_20d >  -0.13
+|   |   |--- Volatility20 <= 0.04
+|   |   |   |--- class: True
+|   |   |--- Volatility20 >  0.04
+|   |   |   |--- class: False

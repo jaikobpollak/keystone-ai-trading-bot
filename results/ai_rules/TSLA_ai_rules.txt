@@ -1,0 +1,19 @@
+|--- Price_Change_20d <= 0.14
+|   |--- RSI14 <= 43.82
+|   |   |--- Volume_Ratio <= 0.93
+|   |   |   |--- class: True
+|   |   |--- Volume_Ratio >  0.93
+|   |   |   |--- class: True
+|   |--- RSI14 >  43.82
+|   |   |--- Volatility20 <= 0.02
+|   |   |   |--- class: True
+|   |   |--- Volatility20 >  0.02
+|   |   |   |--- class: False
+|--- Price_Change_20d >  0.14
+|   |--- Price_Change_20d <= 0.19
+|   |   |--- class: True
+|   |--- Price_Change_20d >  0.19
+|   |   |--- Volatility20 <= 0.04
+|   |   |   |--- class: False
+|   |   |--- Volatility20 >  0.04
+|   |   |   |--- class: True

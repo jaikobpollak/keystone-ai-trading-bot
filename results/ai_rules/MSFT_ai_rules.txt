@@ -1,0 +1,13 @@
+|--- Trend <= -0.0427
+|   |--- class: False
+|--- Trend >  -0.0427
+|   |--- Volatility20 <= 0.0104
+|   |   |--- RSI14 <= 57.0313
+|   |   |   |--- class: True
+|   |   |--- RSI14 >  57.0313
+|   |   |   |--- class: True
+|   |--- Volatility20 >  0.0104
+|   |   |--- Trend <= 0.0220
+|   |   |   |--- class: True
+|   |   |--- Trend >  0.0220
+|   |   |   |--- class: True

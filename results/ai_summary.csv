@@ -1,0 +1,2 @@
+ticker,ai_pct,sma_pct,buyhold_pct,ai_drawdown,sma_drawdown,buyhold_drawdown,ai_trades,ai_days_held,ai_accuracy,always_up_accuracy
+MSFT,39.1,3.4,29.4,33.9,26.2,34.5,15,483,55.7,56.5
