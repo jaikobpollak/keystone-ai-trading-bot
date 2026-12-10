@@ -1,2 +1,3 @@
-ticker,ai_pct,sma_pct,buyhold_pct,ai_vs_buyhold_pct,ai_vs_buyhold_money,ai_drawdown,sma_drawdown,buyhold_drawdown,ai_trades,ai_days_held,ai_accuracy,always_up_accuracy
-MSFT,26.3,3.7,29.8,-3.5,-355.13,33.8,26.2,34.5,13,440,54.1,56.3
+ticker,data_start,test_start,test_end,ai_pct,sma_pct,buyhold_pct,ai_vs_buyhold_pct,ai_vs_buyhold_money,ai_drawdown,sma_drawdown,buyhold_drawdown,ai_trades,ai_days_held,ai_accuracy,always_up_accuracy
+AAPL,2016-12-12,2024-12-06,2026-12-10,3.9,14.7,42.3,-38.4,-3834.18,18.8,24.6,33.4,51,339,51.3,55.3
+MSFT,2016-12-12,2024-12-06,2026-12-10,3.6,-8.3,1.6,2.0,207.44,32.8,26.2,34.5,8,439,51.7,52.7

@@ -174,7 +174,14 @@ def check_worker():
         if len(batch_errors) > 0:
             status_label.config(text="Done, but: " + "; ".join(batch_errors))
         else:
-            status_label.config(text="Done. Click a row to see its results.")
+            # test period of the newest run (every stock downloaded together has the same dates)
+            status_label.config(
+                text="Done. Tested on "
+                + str(runs[-1]["test_start"])
+                + " to "
+                + str(runs[-1]["test_end"])
+                + ". Click a row to see its results."
+            )
 
 
 def signed(value, end):
@@ -185,8 +192,15 @@ def signed(value, end):
 
 def add_table_row(index):
     result = runs[index]
+    # short test period like "Dec 2024 - Dec 2026"
+    period = (
+        result["test_start"].strftime("%b %Y")
+        + " - "
+        + result["test_end"].strftime("%b %Y")
+    )
     values = [
         result["ticker"],
+        period,
         setup_label(result["settings"]),
         signed(ai_engine.percent(result["ai"]["money"]), "%"),
         signed(ai_engine.percent(result["sma"]["money"]), "%"),
@@ -281,7 +295,10 @@ def draw_account_chart(result):
         result["ticker"]
         + ": $"
         + format(ai_engine.START_MONEY, ",")
-        + " over the test period"
+        + " from "
+        + str(result["test_start"])
+        + " to "
+        + str(result["test_end"])
     )
     top.set_ylabel("Account value ($)")
     top.legend()
@@ -320,7 +337,13 @@ def draw_signal_chart(result):
         transform=top.get_xaxis_transform(),
         label="AI owns the stock",
     )
-    top.set_title(result["ticker"] + " price and when the AI was in the market")
+    top.set_title(
+        result["ticker"]
+        + " price and when the AI was in the market, "
+        + str(result["test_start"])
+        + " to "
+        + str(result["test_end"])
+    )
     top.set_ylabel("Price ($)")
     top.legend()
 
@@ -363,6 +386,36 @@ def fill_stats(result):
 
     heading_font = ("Segoe UI", 11, "bold")
     big_font = ("Segoe UI", 14)
+
+    # "Data used" box at the top: where the data came from and which dates were used
+    data_box = ttk.LabelFrame(stats_frame, text="Data used", padding=6)
+    data_box.grid(row=0, column=0, columnspan=4, sticky="we", padx=10, pady=(0, 8))
+    data_lines = [
+        "Source: Yahoo Finance daily prices (via yfinance), downloaded on "
+        + result["downloaded_on"],
+        "All data: "
+        + str(result["data_start"])
+        + " to "
+        + str(result["data_end"])
+        + " ("
+        + format(result["data_days"], ",")
+        + " trading days)",
+        "AI training: starts "
+        + str(result["train_start"])
+        + ". Before each month of the test, the AI retrains on every day before that month, "
+        + "so its training data grows as it goes.",
+        "Backtest (test period): "
+        + str(result["test_start"])
+        + " to "
+        + str(result["test_end"])
+        + " ("
+        + str(len(result["test"]))
+        + " trading days, about 2 years). The AI never trained on these days before predicting them.",
+    ]
+    for i in range(len(data_lines)):
+        ttk.Label(data_box, text=data_lines[i], font=("Segoe UI", 11), wraplength=700).grid(
+            row=i, column=0, sticky="w", pady=1
+        )
     strategies = [
         ["AI", result["ai"]],
         ["SMA rule", result["sma"]],
@@ -372,11 +425,11 @@ def fill_stats(result):
 
     for col in range(len(strategies)):
         ttk.Label(stats_frame, text=strategies[col][0], font=heading_font).grid(
-            row=0, column=col + 1, padx=20, pady=6
+            row=1, column=col + 1, padx=20, pady=6
         )
     for r in range(len(rows)):
         ttk.Label(stats_frame, text=rows[r], font=heading_font).grid(
-            row=r + 1, column=0, sticky="w", padx=10, pady=4
+            row=r + 2, column=0, sticky="w", padx=10, pady=4
         )
 
     days = len(result["test"])
@@ -391,11 +444,10 @@ def fill_stats(result):
         ]
         for r in range(len(values)):
             ttk.Label(stats_frame, text=values[r], font=big_font).grid(
-                row=r + 1, column=col + 1, padx=20, pady=4
+                row=r + 2, column=col + 1, padx=20, pady=4
             )
 
     settings = result["settings"]
-    test = result["test"]
     lines = [
         "AI vs buy and hold: "
         + delta_money_text(result["delta_money"])
@@ -407,12 +459,6 @@ def fill_stats(result):
         + "%   (always guessing 'up' = "
         + str(result["always_up"])
         + "%)",
-        "Test period: "
-        + str(test.index[0].date())
-        + " to "
-        + str(test.index[-1].date())
-        + ", data from "
-        + str(result["df"].index[0].date()),
         "AI retrained "
         + str(result["retrains"])
         + " times, every "
@@ -437,7 +483,7 @@ def fill_stats(result):
 
     for i in range(len(lines)):
         ttk.Label(stats_frame, text=lines[i], font=("Segoe UI", 11)).grid(
-            row=len(rows) + 2 + i, column=0, columnspan=4, sticky="w", padx=10, pady=1
+            row=len(rows) + 3 + i, column=0, columnspan=4, sticky="w", padx=10, pady=1
         )
 
 
@@ -586,8 +632,17 @@ ttk.Button(settings_box, text="Reset to defaults", command=reset_settings).grid(
 # results table
 table_box = ttk.LabelFrame(left, text="Results (click a row)", padding=4)
 table_box.pack(side="top", fill="both", expand=True, pady=(8, 0))
-columns = ["Stock", "AI setup", "AI", "SMA", "B&H", "AI vs B&H", "Accuracy / up"]
-widths = [50, 260, 55, 55, 55, 70, 90]
+columns = [
+    "Stock",
+    "Test period",
+    "AI setup",
+    "AI",
+    "SMA",
+    "B&H",
+    "AI vs B&H",
+    "Accuracy / up",
+]
+widths = [50, 110, 150, 55, 55, 55, 70, 90]
 table = ttk.Treeview(table_box, columns=columns, show="headings")
 for i in range(len(columns)):
     table.heading(columns[i], text=columns[i])

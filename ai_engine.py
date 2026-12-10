@@ -1,5 +1,6 @@
 import os
 import sys
+from datetime import date
 
 import matplotlib
 import pandas as pd
@@ -23,6 +24,8 @@ ALGORITHMS = ["Decision tree", "Random forest"]
 
 # downloads already done this run, so trading_bot_app.py can rerun with new settings without waiting
 downloaded = {}
+# the date each ticker in downloaded was fetched from Yahoo Finance (like "2026-12-10")
+download_dates = {}
 
 
 # the AI settings used when none are given (same as the original decision tree)
@@ -49,6 +52,7 @@ def download_data(ticker):
         return None
     df.columns = df.columns.get_level_values(0)
     downloaded[ticker] = df
+    download_dates[ticker] = str(date.today())
     return df.copy()
 
 
@@ -223,7 +227,11 @@ def save_plot(ticker, test, ai, sma, buyhold, algorithm):
     plt.plot(test.index, buyhold["values"], label="Buy and hold")
     plt.title(
         ticker
-        + " test period (AI retrained every "
+        + " test period "
+        + str(test.index[0].date())
+        + " to "
+        + str(test.index[-1].date())
+        + " (AI retrained every "
         + str(RETRAIN_EVERY)
         + " days, never sees the future)"
     )
@@ -258,6 +266,11 @@ def run_test(ticker, settings=None):
     df = download_data(ticker)
     if df is None:
         return {"error": "no data found for " + ticker + ", check the ticker"}
+
+    # dates of the full download, saved before add_indicators drops the first ~50 days
+    data_start = df.index[0].date()
+    data_end = df.index[-1].date()
+    data_days = len(df)
 
     df = add_indicators(df, lookahead)
     if len(df) < TEST_DAYS + 500:
@@ -334,6 +347,15 @@ def run_test(ticker, settings=None):
     result["always_up"] = always_up
     result["delta_money"] = delta_money
     result["delta_pct"] = delta_pct
+    # where the data came from and which dates were used for what
+    result["downloaded_on"] = download_dates[ticker]
+    result["data_start"] = data_start
+    result["data_end"] = data_end
+    result["data_days"] = data_days
+    # first day with every indicator filled in, the AI's training always starts here
+    result["train_start"] = df.index[0].date()
+    result["test_start"] = test.index[0].date()
+    result["test_end"] = test.index[-1].date()
     return result
 
 
@@ -341,6 +363,9 @@ def run_test(ticker, settings=None):
 def summary_row(result):
     row = {}
     row["ticker"] = result["ticker"]
+    row["data_start"] = result["data_start"]
+    row["test_start"] = result["test_start"]
+    row["test_end"] = result["test_end"]
     row["ai_pct"] = percent(result["ai"]["money"])
     row["sma_pct"] = percent(result["sma"]["money"])
     row["buyhold_pct"] = percent(result["buyhold"]["money"])
@@ -385,6 +410,16 @@ def test_stock(ticker):
         + " times (data from "
         + str(df.index[0].date())
         + ")"
+    )
+    print(
+        "  data: Yahoo Finance daily prices, "
+        + str(result["data_start"])
+        + " to "
+        + str(result["data_end"])
+        + " ("
+        + str(result["data_days"])
+        + " trading days), downloaded on "
+        + result["downloaded_on"]
     )
     print_line("AI", ai, len(test))
     print_line("SMA rule", sma, len(test))
