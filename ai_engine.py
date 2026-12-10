@@ -21,12 +21,12 @@ MIN_DAYS_PER_RULE = 100  # each rule must be based on at least 100 days, so it c
 FEATURES = ["RSI14", "Volatility20", "Volume_Ratio", "Price_Change_20d", "Trend"]
 ALGORITHMS = ["Decision tree", "Random forest"]
 
-# downloads already done this run, so app.py can rerun with new settings without waiting
+# downloads already done this run, so trading_bot_app.py can rerun with new settings without waiting
 downloaded = {}
 
 
 # the AI settings used when none are given (same as the original decision tree)
-# app.py changes these from the settings panel
+# trading_bot_app.py changes these from the settings panel
 def default_settings():
     settings = {}
     settings["algorithm"] = "Decision tree"
@@ -245,8 +245,8 @@ def save_plot(ticker, test, ai, sma, buyhold, algorithm):
 # runs the whole test for one stock: download, add indicators, walk through the test
 # period retraining the AI every RETRAIN_EVERY days, backtest all 3 strategies,
 # and check accuracy and the AI vs buy and hold delta
-# settings = AI settings from default_settings() (app.py passes its own)
-# returns a dict with everything (used by test_stock below and by app.py),
+# settings = AI settings from default_settings() (trading_bot_app.py passes its own)
+# returns a dict with everything (used by test_stock below and by trading_bot_app.py),
 # or a dict with just "error" if the stock can't be tested
 def run_test(ticker, settings=None):
     if settings is None:
@@ -423,7 +423,7 @@ def test_stock(ticker):
     return summary_row(result)
 
 
-# only runs when started as "python ai_test.py", not when app.py imports this file
+# only runs when started as "python ai_engine.py", not when trading_bot_app.py imports this file
 if __name__ == "__main__":
     os.makedirs("results/ai_test", exist_ok=True)
     os.makedirs("results/ai_rules", exist_ok=True)

@@ -78,5 +78,5 @@ for s in range(len(stocks)):
     plt.legend()
 
 plt.tight_layout()
-plt.savefig("backtest_results.png")
+plt.savefig("prototype/sma_rule_backtest.png")
 plt.show()

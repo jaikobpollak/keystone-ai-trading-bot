@@ -7,10 +7,10 @@ import pandas as pd
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-import ai_test
+import ai_engine
 
 # Part 4: results interface. Type tickers, pick the AI and its settings, press Run.
-# Run with: python app.py
+# Run with: python trading_bot_app.py
 
 # one-line description shown under the algorithm menu
 ALGORITHM_INFO = {
@@ -37,11 +37,11 @@ def read_int(var, name, low, high, errors):
     return value
 
 
-# turns the settings panel into a settings dict for ai_test.run_test
+# turns the settings panel into a settings dict for ai_engine.run_test
 # returns (settings, list of error messages)
 def read_settings():
     errors = []
-    settings = ai_test.default_settings()
+    settings = ai_engine.default_settings()
     settings["algorithm"] = algorithm_var.get()
     settings["max_depth"] = read_int(depth_var, "Max depth", 1, 20, errors)
     settings["lookahead"] = read_int(lookahead_var, "Predict days ahead", 1, 60, errors)
@@ -50,7 +50,7 @@ def read_settings():
     )
 
     features = []
-    for name in ai_test.FEATURES:
+    for name in ai_engine.FEATURES:
         if feature_vars[name].get():
             features.append(name)
     if len(features) == 0:
@@ -60,12 +60,12 @@ def read_settings():
 
 
 def reset_settings():
-    defaults = ai_test.default_settings()
+    defaults = ai_engine.default_settings()
     algorithm_var.set(defaults["algorithm"])
     depth_var.set(defaults["max_depth"])
     lookahead_var.set(defaults["lookahead"])
     threshold_var.set(int(defaults["threshold"] * 100))
-    for name in ai_test.FEATURES:
+    for name in ai_engine.FEATURES:
         feature_vars[name].set(True)
     algorithm_changed(None)
 
@@ -83,12 +83,12 @@ def setup_label(settings):
         text = "Forest, depth " + str(settings["max_depth"])
 
     # only mention the other settings when they're not the defaults
-    defaults = ai_test.default_settings()
+    defaults = ai_engine.default_settings()
     if settings["lookahead"] != defaults["lookahead"]:
         text += ", " + str(settings["lookahead"]) + "d ahead"
     if settings["threshold"] != defaults["threshold"]:
         text += ", buy >" + str(int(settings["threshold"] * 100)) + "%"
-    if len(settings["features"]) < len(ai_test.FEATURES):
+    if len(settings["features"]) < len(ai_engine.FEATURES):
         text += ", " + str(len(settings["features"])) + " indicators"
     return text
 
@@ -113,7 +113,7 @@ def worker(tickers, settings):
             ]
         )
         try:
-            result = ai_test.run_test(tickers[i], settings)
+            result = ai_engine.run_test(tickers[i], settings)
         except Exception as e:
             result = {"error": tickers[i] + ": " + str(e)}
         messages.append(["result", result])
@@ -188,9 +188,9 @@ def add_table_row(index):
     values = [
         result["ticker"],
         setup_label(result["settings"]),
-        signed(ai_test.percent(result["ai"]["money"]), "%"),
-        signed(ai_test.percent(result["sma"]["money"]), "%"),
-        signed(ai_test.percent(result["buyhold"]["money"]), "%"),
+        signed(ai_engine.percent(result["ai"]["money"]), "%"),
+        signed(ai_engine.percent(result["sma"]["money"]), "%"),
+        signed(ai_engine.percent(result["buyhold"]["money"]), "%"),
         signed(result["delta_pct"], " pts"),
         str(result["accuracy"]) + "% / " + str(result["always_up"]) + "%",
     ]
@@ -259,7 +259,7 @@ def show_run(result):
         "Latest retrain of the AI ("
         + result["settings"]["algorithm"]
         + ")\n\n"
-        + ai_test.describe_model(result["model"], result["settings"]),
+        + ai_engine.describe_model(result["model"], result["settings"]),
     )
     rules_text.config(state="disabled")
 
@@ -280,7 +280,7 @@ def draw_account_chart(result):
     top.set_title(
         result["ticker"]
         + ": $"
-        + format(ai_test.START_MONEY, ",")
+        + format(ai_engine.START_MONEY, ",")
         + " over the test period"
     )
     top.set_ylabel("Account value ($)")
@@ -384,7 +384,7 @@ def fill_stats(result):
         s = strategies[col][1]
         values = [
             money_text(s["money"]),
-            signed(ai_test.percent(s["money"]), "%"),
+            signed(ai_engine.percent(s["money"]), "%"),
             str(s["drawdown"]) + "%",
             str(s["trades"]),
             str(s["days_held"]) + " / " + str(days),
@@ -416,7 +416,7 @@ def fill_stats(result):
         "AI retrained "
         + str(result["retrains"])
         + " times, every "
-        + str(ai_test.RETRAIN_EVERY)
+        + str(ai_engine.RETRAIN_EVERY)
         + " days",
         "",
         "Algorithm: " + settings["algorithm"],
@@ -429,9 +429,9 @@ def fill_stats(result):
         "Max depth: "
         + str(settings["max_depth"])
         + " (fixed: "
-        + str(ai_test.MIN_DAYS_PER_RULE)
+        + str(ai_engine.MIN_DAYS_PER_RULE)
         + " days per rule, "
-        + str(ai_test.N_TREES)
+        + str(ai_engine.N_TREES)
         + " trees in a forest)",
     ]
 
@@ -444,7 +444,7 @@ def fill_stats(result):
 # ---------- saving ----------
 
 
-# saves charts, rules and ai_summary.csv like ai_test.py does, so make_report.py still works.
+# saves charts, rules and ai_summary.csv to results/, the same files ai_engine.py saves
 # if a stock was run more than once, its newest run is saved
 def save_results():
     if len(runs) == 0:
@@ -460,7 +460,7 @@ def save_results():
     summary = []
     for ticker in newest:
         result = newest[ticker]
-        ai_test.save_plot(
+        ai_engine.save_plot(
             ticker,
             result["test"],
             result["ai"],
@@ -469,9 +469,9 @@ def save_results():
             result["settings"]["algorithm"],
         )
         f = open("results/ai_rules/" + ticker + "_ai_rules.txt", "w")
-        f.write(ai_test.describe_model(result["model"], result["settings"]))
+        f.write(ai_engine.describe_model(result["model"], result["settings"]))
         f.close()
-        row = ai_test.summary_row(result)
+        row = ai_engine.summary_row(result)
         row["ai_setup"] = (
             result["settings"]["algorithm"]
             + " ("
@@ -484,7 +484,7 @@ def save_results():
     status_label.config(
         text="Saved "
         + str(len(summary))
-        + " stocks to results/ (run make_report.py for the web page)"
+        + " stocks to results/ (charts, rules and ai_summary.csv)"
     )
 
 
@@ -534,7 +534,7 @@ algorithm_var = tk.StringVar(value="Decision tree")
 algorithm_menu = ttk.Combobox(
     settings_box,
     textvariable=algorithm_var,
-    values=ai_test.ALGORITHMS,
+    values=ai_engine.ALGORITHMS,
     state="readonly",
     width=22,
 )
@@ -572,8 +572,8 @@ ttk.Label(settings_box, text="Indicators the AI can see:").grid(
 feature_box = ttk.Frame(settings_box)
 feature_box.grid(row=5, column=0, columnspan=4, sticky="w")
 feature_vars = {}
-for i in range(len(ai_test.FEATURES)):
-    name = ai_test.FEATURES[i]
+for i in range(len(ai_engine.FEATURES)):
+    name = ai_engine.FEATURES[i]
     feature_vars[name] = tk.BooleanVar(value=True)
     ttk.Checkbutton(feature_box, text=name, variable=feature_vars[name]).grid(
         row=i // 3, column=i % 3, sticky="w", padx=(0, 12)
