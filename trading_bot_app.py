@@ -56,6 +56,7 @@ def read_settings():
     if len(features) == 0:
         errors.append("pick at least one indicator")
     settings["features"] = features
+    settings["auto_depth"] = auto_depth_var.get()
     return settings, errors
 
 
@@ -67,6 +68,7 @@ def reset_settings():
     threshold_var.set(int(defaults["threshold"] * 100))
     for name in ai_engine.FEATURES:
         feature_vars[name].set(True)
+    auto_depth_var.set(defaults["auto_depth"])
     algorithm_changed(None)
 
 
@@ -81,9 +83,13 @@ def setup_label(settings):
         text = "Tree, depth " + str(settings["max_depth"])
     else:
         text = "Forest, depth " + str(settings["max_depth"])
+    if settings.get("auto_depth"):
+        text = text.replace("depth", "auto depth")
 
     # only mention the other settings when they're not the defaults
     defaults = ai_engine.default_settings()
+    if settings["min_days"] != defaults["min_days"]:
+        text += ", min " + str(settings["min_days"]) + "d"
     if settings["lookahead"] != defaults["lookahead"]:
         text += ", " + str(settings["lookahead"]) + "d ahead"
     if settings["threshold"] != defaults["threshold"]:
@@ -98,6 +104,14 @@ def setup_label(settings):
 
 # runs in the background so the window doesn't freeze while downloading/training.
 # it never touches widgets (tkinter only allows that on the main thread), it only adds messages
+def search_note(settings):
+    if not settings["auto_depth"]:
+        return ""
+    if settings["algorithm"] == "Random forest":
+        return ", finding the stopping point (forest search takes about 30 seconds)"
+    return ", finding the stopping point"
+
+
 def worker(tickers, settings):
     for i in range(len(tickers)):
         messages.append(
@@ -109,7 +123,8 @@ def worker(tickers, settings):
                 + str(i + 1)
                 + " of "
                 + str(len(tickers))
-                + ")",
+                + ")"
+                + search_note(settings),
             ]
         )
         try:
@@ -206,7 +221,8 @@ def add_table_row(index):
         signed(ai_engine.percent(result["sma"]["money"]), "%"),
         signed(ai_engine.percent(result["buyhold"]["money"]), "%"),
         signed(result["delta_pct"], " pts"),
-        str(result["accuracy"]) + "% / " + str(result["always_up"]) + "%",
+        str(result["train_accuracy"]) + "% / " + str(result["accuracy"]) + "%",
+        str(result["always_up"]) + "%",
     ]
     tag = "behind"
     if result["delta_pct"] >= 0:
@@ -265,6 +281,7 @@ def table_selected(event):
 def show_run(result):
     draw_account_chart(result)
     draw_signal_chart(result)
+    draw_search_tab(result)
     fill_stats(result)
     rules_text.config(state="normal")
     rules_text.delete("1.0", "end")
@@ -370,6 +387,28 @@ def draw_signal_chart(result):
     signal_canvas.draw()
 
 
+# stopping point tab: training vs validation accuracy for each tree depth, plus the full table
+def draw_search_tab(result):
+    search = result["search"]
+    search_fig.clear()
+    search_text.config(state="normal")
+    search_text.delete("1.0", "end")
+    if search is None:
+        search_canvas.draw()
+        search_text.insert(
+            "1.0",
+            "This run used a fixed max depth of "
+            + str(result["settings"]["max_depth"])
+            + ".\nTurn on 'Auto-pick tree size' in the AI settings and press Run to find the stopping point.",
+        )
+    else:
+        ai_engine.draw_search(search_fig.add_subplot(1, 1, 1), result["ticker"], search)
+        search_fig.tight_layout()
+        search_canvas.draw()
+        search_text.insert("1.0", ai_engine.describe_search(search))
+    search_text.config(state="disabled")
+
+
 def money_text(money):
     return "$" + format(money, ",.2f")
 
@@ -378,6 +417,12 @@ def delta_money_text(money):
     if money < 0:
         return "-" + money_text(-money)
     return "+" + money_text(money)
+
+
+def auto_text(settings):
+    if settings["auto_depth"]:
+        return ", picked by the stopping point search"
+    return ""
 
 
 def fill_stats(result):
@@ -413,9 +458,9 @@ def fill_stats(result):
         + " trading days, about 2 years). The AI never trained on these days before predicting them.",
     ]
     for i in range(len(data_lines)):
-        ttk.Label(data_box, text=data_lines[i], font=("Segoe UI", 11), wraplength=700).grid(
-            row=i, column=0, sticky="w", pady=1
-        )
+        ttk.Label(
+            data_box, text=data_lines[i], font=("Segoe UI", 11), wraplength=700
+        ).grid(row=i, column=0, sticky="w", pady=1)
     strategies = [
         ["AI", result["ai"]],
         ["SMA rule", result["sma"]],
@@ -459,6 +504,14 @@ def fill_stats(result):
         + "%   (always guessing 'up' = "
         + str(result["always_up"])
         + "%)",
+        "Training accuracy: "
+        + str(result["train_accuracy"])
+        + "%  vs  test accuracy: "
+        + str(result["accuracy"])
+        + "%  (gap "
+        + signed(result["overfit_gap"], " pts")
+        + ")",
+        result["overfit_note"],
         "AI retrained "
         + str(result["retrains"])
         + " times, every "
@@ -474,15 +527,24 @@ def fill_stats(result):
         "Indicators: " + ", ".join(settings["features"]),
         "Max depth: "
         + str(settings["max_depth"])
-        + " (fixed: "
-        + str(ai_engine.MIN_DAYS_PER_RULE)
-        + " days per rule, "
+        + ", min "
+        + str(settings["min_days"])
+        + " days per rule"
+        + auto_text(settings)
+        + " ("
         + str(ai_engine.N_TREES)
         + " trees in a forest)",
     ]
 
     for i in range(len(lines)):
-        ttk.Label(stats_frame, text=lines[i], font=("Segoe UI", 11)).grid(
+        color = "black"
+        if lines[i] == result["overfit_note"]:
+            color = "#1a7f37"
+            if lines[i].startswith("Overfitting"):
+                color = "#c62828"
+        ttk.Label(
+            stats_frame, text=lines[i], font=("Segoe UI", 11), foreground=color
+        ).grid(
             row=len(rows) + 3 + i, column=0, columnspan=4, sticky="w", padx=10, pady=1
         )
 
@@ -517,6 +579,8 @@ def save_results():
         f = open("results/ai_rules/" + ticker + "_ai_rules.txt", "w")
         f.write(ai_engine.describe_model(result["model"], result["settings"]))
         f.close()
+        if result["search"] is not None:
+            ai_engine.save_search_plot(ticker, result["search"])
         row = ai_engine.summary_row(result)
         row["ai_setup"] = (
             result["settings"]["algorithm"]
@@ -625,8 +689,15 @@ for i in range(len(ai_engine.FEATURES)):
         row=i // 3, column=i % 3, sticky="w", padx=(0, 12)
     )
 
+auto_depth_var = tk.BooleanVar(value=False)
+ttk.Checkbutton(
+    settings_box,
+    text="Auto-pick tree size (find the stopping point on the 2 years before the test)",
+    variable=auto_depth_var,
+).grid(row=6, column=0, columnspan=4, sticky="w", pady=(8, 0))
+
 ttk.Button(settings_box, text="Reset to defaults", command=reset_settings).grid(
-    row=6, column=0, columnspan=2, sticky="w", pady=(8, 0)
+    row=7, column=0, columnspan=2, sticky="w", pady=(8, 0)
 )
 
 # results table
@@ -640,9 +711,10 @@ columns = [
     "SMA",
     "B&H",
     "AI vs B&H",
-    "Accuracy / up",
+    "Train / test acc",
+    "Always up",
 ]
-widths = [50, 110, 150, 55, 55, 55, 70, 90]
+widths = [50, 110, 150, 55, 55, 55, 70, 100, 65]
 table = ttk.Treeview(table_box, columns=columns, show="headings")
 for i in range(len(columns)):
     table.heading(columns[i], text=columns[i])
@@ -664,10 +736,12 @@ account_tab = ttk.Frame(tabs)
 signal_tab = ttk.Frame(tabs)
 stats_frame = ttk.Frame(tabs, padding=10)
 rules_tab = ttk.Frame(tabs)
+search_tab = ttk.Frame(tabs)
 tabs.add(account_tab, text="Account value")
 tabs.add(signal_tab, text="Price & AI signals")
 tabs.add(stats_frame, text="Stats")
 tabs.add(rules_tab, text="What the AI learned")
+tabs.add(search_tab, text="Stopping point")
 
 # matplotlib figures drawn inside the window; the toolbar adds zoom and save buttons
 account_fig = Figure(figsize=(8, 6))
@@ -679,6 +753,13 @@ signal_fig = Figure(figsize=(8, 6))
 signal_canvas = FigureCanvasTkAgg(signal_fig, master=signal_tab)
 NavigationToolbar2Tk(signal_canvas, signal_tab).pack(side="bottom", fill="x")
 signal_canvas.get_tk_widget().pack(fill="both", expand=True)
+
+search_fig = Figure(figsize=(8, 4))
+search_canvas = FigureCanvasTkAgg(search_fig, master=search_tab)
+search_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+search_text = tk.Text(search_tab, font=("Consolas", 10), wrap="none", height=14)
+search_text.pack(side="bottom", fill="x")
+search_text.config(state="disabled")
 
 rules_text = tk.Text(rules_tab, font=("Consolas", 11), wrap="none")
 rules_text.pack(fill="both", expand=True)

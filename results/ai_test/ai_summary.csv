@@ -1,3 +1,4 @@
-ticker,data_start,test_start,test_end,ai_pct,sma_pct,buyhold_pct,ai_vs_buyhold_pct,ai_vs_buyhold_money,ai_drawdown,sma_drawdown,buyhold_drawdown,ai_trades,ai_days_held,ai_accuracy,always_up_accuracy
-AAPL,2016-12-12,2024-12-06,2026-12-10,3.9,14.7,42.3,-38.4,-3834.18,18.8,24.6,33.4,51,339,51.3,55.3
-MSFT,2016-12-12,2024-12-06,2026-12-10,3.6,-8.3,1.6,2.0,207.44,32.8,26.2,34.5,8,439,51.7,52.7
+ticker,data_start,test_start,test_end,ai_pct,sma_pct,buyhold_pct,ai_vs_buyhold_pct,ai_vs_buyhold_money,ai_drawdown,sma_drawdown,buyhold_drawdown,ai_trades,ai_days_held,ai_accuracy,train_accuracy,overfit_gap,always_up_accuracy,max_depth,min_days
+AAPL,2016-12-16,2024-12-10,2026-12-14,-8.6,9.1,35.3,-43.9,-4389.86,21.9,24.6,33.4,53,340,50.7,60.8,10.1,54.9,3,100
+MSFT,2016-12-16,2024-12-10,2026-12-14,2.5,-8.3,-1.9,4.4,435.64,33.3,26.2,34.5,12,428,50.5,60.4,9.9,52.3,3,100
+TSLA,2016-12-16,2024-12-10,2026-12-14,41.2,-6.2,-9.6,50.8,5073.3,38.1,36.6,53.8,101,226,50.1,57.9,7.8,47.9,3,100

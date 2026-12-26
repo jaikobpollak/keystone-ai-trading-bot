@@ -11,9 +11,9 @@
 |   |   |   |--- class: False
 |--- Price_Change_20d >  0.0237
 |   |--- Volume_Ratio <= 0.7781
-|   |   |--- Price_Change_20d <= 0.1058
+|   |   |--- Trend <= 0.0376
 |   |   |   |--- class: True
-|   |   |--- Price_Change_20d >  0.1058
+|   |   |--- Trend >  0.0376
 |   |   |   |--- class: True
 |   |--- Volume_Ratio >  0.7781
 |   |   |--- Volatility20 <= 0.0179
