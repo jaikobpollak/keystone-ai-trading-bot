@@ -1,6 +1,11 @@
+import os
+
 import yfinance as yf
 
 TICKERS = ["AAPL", "MSFT", "TSLA"]
+
+# data/ is not saved in git, so make it the first time
+os.makedirs("data", exist_ok=True)
 
 for ticker in TICKERS:
     df = yf.download(ticker, period="2y", interval="1d",
