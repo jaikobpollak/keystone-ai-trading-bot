@@ -108,7 +108,7 @@ The tests use made-up prices, so they don't need internet. Some of them change p
 
 ## About
 
-I'm Jaikob, and this is my Keystone, a year-long high school project. It was built with help from Claude Code, an AI coding tool, which wrote most of the code. I decide what it should do, how it gets tested, and what to fix next.
+I'm Jaikob, and this is my Keystone, a year-long high school project. I decide what it should do, how it gets tested, and what to fix next.
 
 If you find a mistake or something confusing, please open an issue. I'd especially like to know about any problems with the backtest.
 
