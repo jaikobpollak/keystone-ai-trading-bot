@@ -24,7 +24,7 @@ You need [Python](https://www.python.org/downloads/) 3.12 or newer. Download thi
 
 Windows (Command Prompt):
 ```
-python -m venv venv
+py -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 ```
@@ -88,6 +88,7 @@ The tests use made-up prices, so they don't need internet. Some of them change p
 
 ## Troubleshooting
 
+- **"Python was not found"** (Windows): make sure you typed `py`, not `python`, in the first setup command. If `py` isn't found either, install Python from the link above and open a new terminal.
 - **"no data found":** check the ticker and your internet. Yahoo also blocks downloads for a while if you make a lot of them.
 - **`run_app.bat` can't find the path:** do the setup steps first.
 - **`No module named tkinter`** (Mac or Linux): `brew install python-tk` or `sudo apt install python3-tk`.
