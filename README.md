@@ -14,7 +14,17 @@ The AI doesn't reliably beat buy and hold. This is the default decision tree, te
 | MSFT | +2.5% | -8.3% | -1.9% | 50.5% | 52.3% |
 | TSLA | +41.2% | -6.2% | -9.6% | 50.1% | 47.9% |
 
-It made more than buy and hold on two of the three, but its predictions were right about half the time, so that could easily be luck. It was also right 58-61% of the time on the days it trained on, which means it's overfitting:
+It made more than buy and hold on two of the three, but its predictions were right about half the time, so that could easily be luck. When I ran the same test again 10 days later (ending Dec 24), it only beat buy and hold on TSLA:
+
+| Stock | AI | Buy and hold | Ahead or behind on Dec 14 | On Dec 24 |
+|---|---|---|---|---|
+| AAPL | +1.4% | +36.9% | -43.9 points | -35.5 points |
+| MSFT | +3.3% | +8.6% | +4.4 points | -5.3 points |
+| TSLA | +19.2% | -6.5% | +50.8 points | +25.7 points |
+
+A strategy that really worked shouldn't change that much in 10 days.
+
+The AI was also right 58-61% of the time on the days it trained on, but only about 50% on new days. That means it's overfitting:
 
 ![Training accuracy is 58 to 61 percent and test accuracy is about 50 percent](results/ai_test/train_vs_test_accuracy.png)
 
