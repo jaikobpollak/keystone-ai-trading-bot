@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import pandas as pd
+from matplotlib import dates as mdates
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
@@ -87,6 +88,13 @@ def auto_text(settings):
     return ""
 
 
+def tidy_dates(ax):
+    """Fewer, shorter date labels, so they don't run into each other on small screens."""
+    locator = mdates.AutoDateLocator(maxticks=7)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+
+
 class BacktesterApp:
     """The whole window: settings on the left, results and charts on the right."""
 
@@ -98,7 +106,11 @@ class BacktesterApp:
         self.busy = False
 
         root.title("Keystone AI Trading Bot - Backtester")
-        root.geometry("1350x820")
+        # fit the window on small laptop screens, leaving room for the taskbar
+        width = min(1350, root.winfo_screenwidth() - 40)
+        height = min(820, root.winfo_screenheight() - 120)
+        left_edge = (root.winfo_screenwidth() - width) // 2
+        root.geometry(f"{width}x{height}+{left_edge}+20")
         self.build_top_bar()
 
         self.overall_label = ttk.Label(
@@ -225,7 +237,7 @@ class BacktesterApp:
             "Train / test acc",
             "Always up",
         ]
-        widths = [50, 110, 150, 55, 55, 55, 70, 100, 65]
+        widths = [50, 130, 130, 50, 50, 50, 70, 100, 65]
         self.table = ttk.Treeview(table_box, columns=columns, show="headings")
         for i in range(len(columns)):
             self.table.heading(columns[i], text=columns[i])
@@ -486,6 +498,7 @@ class BacktesterApp:
         bottom.axhline(0, color="gray", linewidth=1)
         bottom.set_title("AI minus buy and hold (above 0 = AI is ahead)")
         bottom.set_ylabel("Delta ($)")
+        tidy_dates(bottom)
         self.account_fig.tight_layout()
         self.account_canvas.draw()
 
@@ -537,6 +550,7 @@ class BacktesterApp:
             f"AI's chance the price is higher {result['settings']['lookahead']} days later"
         )
         bottom.set_ylabel("Chance up (%)")
+        tidy_dates(bottom)
         bottom.legend()
         self.signal_fig.tight_layout()
         self.signal_canvas.draw()
