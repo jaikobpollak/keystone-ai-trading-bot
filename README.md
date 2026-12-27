@@ -4,6 +4,8 @@ A desktop app for testing a simple AI trading strategy on past stock prices. It 
 
 It's made for beginners who want to see how this works and where it goes wrong. It only runs simulations: it never connects to a broker, and you don't need an account or API key. It isn't financial advice.
 
+![The app after testing AAPL, MSFT and TSLA. The AAPL chart shows the AI behind buy and hold](docs/app.png)
+
 ## Results so far
 
 The AI doesn't reliably beat buy and hold. This is the default decision tree, tested on Dec 10, 2024 to Dec 14, 2026:
@@ -94,6 +96,7 @@ The tests use made-up prices, so they don't need internet. Some of them change p
 - `ai_engine.py`: data, model and backtest
 - `tests/`: automated tests
 - `results/`: saved charts, numbers and learned rules from the run above
+- `docs/`: the app screenshot above
 - `prototype/`: my first version from October 2026. Run its four scripts in order from the main folder.
 
 ## Troubleshooting
