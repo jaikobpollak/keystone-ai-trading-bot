@@ -1,9 +1,8 @@
-from pathlib import Path
-import pandas as pd  
+import pandas as pd
+
 tickers = ["AAPL", "MSFT", "TSLA"]
 
 for ticker in tickers:
-
     file_name = "data/" + ticker + ".csv"
     df = pd.read_csv(file_name)
 

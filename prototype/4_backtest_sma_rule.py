@@ -8,7 +8,7 @@ plt.figure(figsize=(10, 9))
 
 for s in range(len(stocks)):
     name = stocks[s]
-    df = pd.read_csv("data/" + name + "_indicators.csv", index_col=0, parse_dates=True)
+    df = pd.read_csv(f"data/{name}_indicators.csv", index_col=0, parse_dates=True)
 
     # columns as lists to loop through
     returns = df["Daily_Return"].tolist()
@@ -24,16 +24,11 @@ for s in range(len(stocks)):
     trades = 0
 
     for i in range(len(df)):
-        # hold when SMA20 > SMA50, using yesterday's values
-        # (today's aren't known until close)
-        if i == 0:
-            should_hold = False
-        else:
-            should_hold = sma20[i - 1] > sma50[i - 1]
-
-        # hold when rsi < 30
-        if should_hold == False:
-            should_hold = rsi[i - 1] > 70
+        # hold when SMA20 > SMA50, or when RSI is above 70 (strong momentum),
+        # using yesterday's values (today's aren't known until close)
+        should_hold = False
+        if i > 0:
+            should_hold = sma20[i - 1] > sma50[i - 1] or rsi[i - 1] > 70
 
         if should_hold != holding:
             trades += 1
@@ -53,20 +48,8 @@ for s in range(len(stocks)):
     buyhold_pct = round((buyhold_money - start_money) / start_money * 100, 1)
 
     print(name)
-    print(
-        "  strategy: $"
-        + str(round(strategy_money, 2))
-        + " ("
-        + str(strategy_pct)
-        + "%)"
-    )
-    print(
-        "  buy and hold: $"
-        + str(round(buyhold_money, 2))
-        + " ("
-        + str(buyhold_pct)
-        + "%)"
-    )
+    print(f"  strategy: ${round(strategy_money, 2)} ({strategy_pct}%)")
+    print(f"  buy and hold: ${round(buyhold_money, 2)} ({buyhold_pct}%)")
     print("  trades:", trades)
     print()
 

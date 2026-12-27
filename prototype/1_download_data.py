@@ -8,8 +8,7 @@ TICKERS = ["AAPL", "MSFT", "TSLA"]
 os.makedirs("data", exist_ok=True)
 
 for ticker in TICKERS:
-    df = yf.download(ticker, period="2y", interval="1d",
-                     auto_adjust=True, progress=False)
+    df = yf.download(ticker, period="2y", interval="1d", auto_adjust=True, progress=False)
 
     df.columns = df.columns.get_level_values(0)
 

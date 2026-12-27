@@ -1,3 +1,10 @@
+"""The AI engine: downloads prices, trains the model, and backtests it.
+
+The app (trading_bot_app.py) uses this file. It also runs on its own:
+    python ai_engine.py AAPL MSFT
+    python ai_engine.py NVDA --auto
+"""
+
 import os
 import sys
 from datetime import date
@@ -14,15 +21,13 @@ from sklearn.tree import DecisionTreeClassifier, export_text
 START_MONEY = 10000
 TEST_DAYS = 504  # about 2 years of trading days, never seen in training
 LOOKAHEAD = 5  # AI predicts: is the price higher 5 trading days from now?
-RETRAIN_EVERY = (
-    21  # AI relearns about once a month (21 trading days), using all days seen so far
-)
+RETRAIN_EVERY = 21  # trading days between retrains (about a month)
 N_TREES = 100  # number of trees that vote in the random forest
-MIN_DAYS_PER_RULE = 100  # each rule must be based on at least 100 days, so it can't memorize a few lucky days
+# each rule must be based on at least this many days, so it can't memorize a few lucky days
+MIN_DAYS_PER_RULE = 100
 FEATURES = ["RSI14", "Volatility20", "Volume_Ratio", "Price_Change_20d", "Trend"]
 
-# stopping point search: try these tree sizes on the 2 years BEFORE the test
-# period (the "validation" period), and keep the one that does best on days it never trained on
+# tree sizes the stopping point search tries (see find_stopping_point)
 DEPTHS_TO_TRY = [1, 2, 3, 4, 5, 6]
 MIN_DAYS_TO_TRY = [50, 100, 200]
 # if training accuracy is more than this many points above test accuracy, the AI is overfitting
@@ -35,28 +40,28 @@ downloaded = {}
 download_dates = {}
 
 
-# the AI settings used when none are given (same as the original decision tree)
-# trading_bot_app.py changes these from the settings panel
 def default_settings():
+    """The AI settings used when none are given. The app changes these from its settings panel."""
     settings = {}
     settings["algorithm"] = "Decision tree"
     settings["max_depth"] = 3
     settings["min_days"] = MIN_DAYS_PER_RULE  # fewest days each rule can be based on
-    settings["auto_depth"] = False  # True = find the stopping point instead of using max_depth
+    # True = find the stopping point instead of using max_depth and min_days
+    settings["auto_depth"] = False
     settings["lookahead"] = LOOKAHEAD
     settings["threshold"] = 0.5
     settings["features"] = FEATURES
     return settings
 
 
-# downloads 10 years of daily prices for one stock from Yahoo Finance
-# returns a table (Open, High, Low, Close, Volume), or None if the ticker has no data
 def download_data(ticker):
+    """Download 10 years of daily prices for one stock from Yahoo Finance.
+
+    Returns a table (Open, High, Low, Close, Volume), or None if the ticker has no data.
+    """
     if ticker in downloaded:
         return downloaded[ticker].copy()
-    df = yf.download(
-        ticker, period="10y", interval="1d", auto_adjust=True, progress=False
-    )
+    df = yf.download(ticker, period="10y", interval="1d", auto_adjust=True, progress=False)
     if len(df) == 0:
         return None
     df.columns = df.columns.get_level_values(0)
@@ -65,9 +70,11 @@ def download_data(ticker):
     return df.copy()
 
 
-# adds the indicator columns the AI looks at (RSI, volatility, volume, trend, etc.)
-# plus Future_Return, the actual price change lookahead days later that the AI learns to predict
 def add_indicators(df, lookahead=LOOKAHEAD):
+    """Add the indicator columns the AI looks at (RSI, volatility, volume, trend).
+
+    Also adds Future_Return, the price change `lookahead` days later that the AI learns to predict.
+    """
     # 20 & 50 day simple moving average
     df["SMA20"] = df["Close"].rolling(20).mean()
     df["SMA50"] = df["Close"].rolling(50).mean()
@@ -100,8 +107,8 @@ def add_indicators(df, lookahead=LOOKAHEAD):
     return df
 
 
-# builds an untrained model for the algorithm picked in settings
 def make_model(settings):
+    """Build an untrained model for the algorithm picked in settings."""
     algorithm = settings["algorithm"]
     if algorithm == "Random forest":
         # many small trees that each see a random part of the data, then vote
@@ -120,9 +127,11 @@ def make_model(settings):
     )
 
 
-# trains the model on the training days only
-# x = the indicators on each day, y = did the price go up lookahead days later (True/False)
 def train_model(train, settings=None):
+    """Train the model on the training days only.
+
+    x = the indicators on each day, y = did the price go up `lookahead` days later.
+    """
     if settings is None:
         settings = default_settings()
     x = train[settings["features"]]
@@ -132,9 +141,11 @@ def train_model(train, settings=None):
     return model
 
 
-# text explaining what the trained model learned
-# decision tree: its if/else rules, random forest: how much each indicator mattered
 def describe_model(model, settings):
+    """Text explaining what the trained model learned.
+
+    Decision tree: its if/else rules. Random forest: how much each indicator mattered.
+    """
     features = settings["features"]
     algorithm = settings["algorithm"]
     if algorithm == "Decision tree":
@@ -143,17 +154,20 @@ def describe_model(model, settings):
     text = "How much each indicator mattered to the forest (adds up to 100%):\n\n"
     importances = model.feature_importances_
     for i in range(len(features)):
-        text += "  " + features[i] + ": " + str(round(importances[i] * 100, 1)) + "%\n"
+        text += f"  {features[i]}: {round(importances[i] * 100, 1)}%\n"
     return text
 
 
-# steps through df from row start to row end one block at a time (like a real bot).
-# before each block the AI retrains on every day before it, so it never sees the future.
-# returns the buy signals, the chance-up for each day, how many times it retrained,
-# the last model, and the average training accuracy (how well it fit the days it learned from)
 def walk_forward(df, start, end, settings):
+    """Step through df from row start to row end one block at a time, like a real bot.
+
+    Before each block the AI retrains on every day before it, so it never sees the future.
+    Returns the buy signals, the chance of "up" for each day, how many times it retrained,
+    the last model, and the average training accuracy.
+    """
     lookahead = settings["lookahead"]
     features = settings["features"]
+    threshold = settings["threshold"]
     signals = []
     probs = []
     train_scores = []
@@ -162,16 +176,17 @@ def walk_forward(df, start, end, settings):
         # last few days before the block don't have their future answer yet, so leave them out
         train = df.iloc[: block_start - lookahead]
         model = train_model(train, settings)
-        # training accuracy: how often the AI is right on the days it trained on
-        train_scores.append(
-            model.score(train[features], train["Future_Return"] > 0) * 100
-        )
+        # training accuracy: how often the AI is right on the days it trained on,
+        # using the same buy line as the test so the two can be compared
+        train_signals = model.predict_proba(train[features])[:, 1] > threshold
+        went_up = train["Future_Return"] > 0
+        train_scores.append((train_signals == went_up).mean() * 100)
 
         block = df.iloc[block_start : min(block_start + RETRAIN_EVERY, end)]
         # column 1 = chance the price goes up
         chances = model.predict_proba(block[features])
         for i in range(len(chances)):
-            signals.append(chances[i][1] > settings["threshold"])
+            signals.append(chances[i][1] > threshold)
             probs.append(chances[i][1])
 
     walk = {}
@@ -183,10 +198,12 @@ def walk_forward(df, start, end, settings):
     return walk
 
 
-# how often the signals were right about the price being higher lookahead days later,
-# and how often just guessing "up" every day would have been right
-# days with no future answer yet (NaN) are skipped
 def accuracy(signals, future):
+    """How often the signals were right, and how often always guessing "up" would have been.
+
+    Right = the price really was higher `lookahead` days later on a buy signal, or wasn't on
+    a no-buy signal. Days whose future price isn't known yet (NaN) are skipped.
+    """
     correct = 0
     ups = 0
     counted = 0
@@ -202,30 +219,30 @@ def accuracy(signals, future):
     return round(correct / counted * 100, 1), round(ups / counted * 100, 1)
 
 
-# overfitting check: if training and test accuracy are about the same, it isn't
-# overfitting; if training accuracy is much higher, it memorized its training days
 def overfit_note(train_accuracy, test_accuracy):
+    """Compare training and test accuracy. Returns the gap and a sentence about it.
+
+    If they are about the same, the AI isn't overfitting. If training accuracy is much
+    higher, it memorized its training days.
+    """
     gap = round(train_accuracy - test_accuracy, 1)
     if gap > OVERFIT_GAP:
         return gap, (
-            "Overfitting: training accuracy is "
-            + str(gap)
-            + " pts higher than test accuracy, so the AI learned noise in its training days"
+            f"Overfitting: training accuracy is {gap} pts higher than test accuracy, "
+            "so the AI learned noise in its training days"
         )
     return gap, (
-        "Not overfitting: training and test accuracy are within "
-        + str(OVERFIT_GAP)
-        + " pts of each other"
+        f"Not overfitting: training and test accuracy are within {OVERFIT_GAP} pts of each other"
     )
 
 
-# finds the stopping point: the tree size where accuracy on new data is best,
-# before it starts fitting noise. tries every depth in DEPTHS_TO_TRY and min days in
-# MIN_DAYS_TO_TRY on the validation period (the 2 years right before the test period),
-# so the test period is never used to pick settings
-# random forest only tries depths (100 trees each time is slow)
-# returns a list of rows (one per setting tried) and the best row
 def find_stopping_point(df, test_start, settings):
+    """Find the tree size that does best on new data, before it starts fitting noise.
+
+    Tries every depth in DEPTHS_TO_TRY and min days in MIN_DAYS_TO_TRY on the validation
+    period (the 2 years right before the test period), so the test period is never used to
+    pick settings. The random forest only tries depths, because 100 trees each time is slow.
+    """
     lookahead = settings["lookahead"]
     val_start = test_start - TEST_DAYS
     # the last few validation days' answers are prices from the test period, so don't score them
@@ -264,38 +281,34 @@ def find_stopping_point(df, test_start, settings):
     return search
 
 
-# text table of the stopping point search, best row marked with <-- picked
 def describe_search(search):
+    """Text table of the stopping point search, with the best row marked."""
     text = (
         "Stopping point search on the validation period "
-        + str(search["val_start"])
-        + " to "
-        + str(search["val_end"])
-        + "\n(the 2 years before the test, so the test period is never used to pick settings)\n\n"
+        f"{search['val_start']} to {search['val_end']}\n"
+        "(the 2 years before the test, so the test period is never used to pick settings)\n\n"
     )
     text += "depth  min days  train acc  validation acc\n"
     for row in search["rows"]:
         line = (
             str(row["depth"]).rjust(5)
             + str(row["min_days"]).rjust(10)
-            + (str(row["train_accuracy"]) + "%").rjust(11)
-            + (str(row["val_accuracy"]) + "%").rjust(16)
+            + f"{row['train_accuracy']}%".rjust(11)
+            + f"{row['val_accuracy']}%".rjust(16)
         )
         if row is search["best"]:
             line += "  <-- picked"
-        text += line + "\n"
-    text += (
-        "\nAlways guessing 'up' on the validation period: "
-        + str(search["rows"][0]["always_up"])
-        + "%\n"
-    )
+        text += f"{line}\n"
+    text += f"\nAlways guessing 'up' on the validation period: {search['rows'][0]['always_up']}%\n"
     return text
 
 
-# draws training accuracy and validation accuracy for each depth (using the picked min days)
-# training accuracy keeps going up as the tree grows, validation accuracy stops improving:
-# that turning point is the stopping point
 def draw_search(ax, ticker, search):
+    """Draw training and validation accuracy for each depth, using the picked min days.
+
+    Training accuracy keeps going up as the tree grows, but validation accuracy stops
+    improving. That turning point is the stopping point.
+    """
     best = search["best"]
     depths = []
     train = []
@@ -316,34 +329,31 @@ def draw_search(ax, ticker, search):
     )
     ax.axvline(best["depth"], color="green", linestyle=":", label="Picked depth")
     ax.set_title(
-        ticker
-        + " stopping point (min "
-        + str(best["min_days"])
-        + " days per rule), validation "
-        + str(search["val_start"])
-        + " to "
-        + str(search["val_end"])
+        f"{ticker} stopping point (min {best['min_days']} days per rule), "
+        f"validation {search['val_start']} to {search['val_end']}"
     )
     ax.set_xlabel("Max depth (rule levels)")
     ax.set_ylabel("Accuracy (%)")
     ax.legend()
 
 
-# saves the stopping point chart to results/stopping_point/<TICKER>_stopping_point.png
 def save_search_plot(ticker, search):
+    """Save the stopping point chart to results/stopping_point/ and return its file name."""
     os.makedirs("results/stopping_point", exist_ok=True)
     fig = plt.figure(figsize=(9, 5))
     draw_search(fig.add_subplot(1, 1, 1), ticker, search)
     fig.tight_layout()
-    file_name = "results/stopping_point/" + ticker + "_stopping_point.png"
+    file_name = f"results/stopping_point/{ticker}_stopping_point.png"
     fig.savefig(file_name)
     plt.close(fig)
     return file_name
 
 
-# simulates trading START_MONEY with a list of signals (True = own the stock, False = cash)
-# returns the final money, the account value each day, number of trades, days held, and max drop
 def run_backtest(returns, signals):
+    """Simulate trading START_MONEY with a list of signals (True = own the stock, False = cash).
+
+    Returns the final money, the account value each day, trades, days held, and max drop.
+    """
     money = START_MONEY
     values = []
     holding = False
@@ -376,9 +386,11 @@ def run_backtest(returns, signals):
     return results
 
 
-# finds the biggest drop from a previous high, as a percent
-# shows the worst loss you would have sat through using a strategy
 def max_drawdown(values):
+    """The biggest drop from a previous high, as a percent.
+
+    This is the worst loss you would have sat through using a strategy.
+    """
     peak = values[0]
     worst = 0
     for v in values:
@@ -388,56 +400,38 @@ def max_drawdown(values):
     return round(worst * 100, 1)
 
 
-# turns a final money amount into percent gain or loss from START_MONEY
 def percent(money):
+    """Turn a final money amount into percent gain or loss from START_MONEY."""
     return round((money - START_MONEY) / START_MONEY * 100, 1)
 
 
-# prints one line of results for a strategy (money, percent, max drop, trades, days held)
 def print_line(name, results, total_days):
+    """Print one line of results for a strategy."""
     print(
-        "  "
-        + name
-        + ": $"
-        + str(round(results["money"], 2))
-        + " ("
-        + str(percent(results["money"]))
-        + "%)"
-        + ", max drop "
-        + str(results["drawdown"])
-        + "%"
-        + ", trades "
-        + str(results["trades"])
-        + ", days in market "
-        + str(results["days_held"])
-        + "/"
-        + str(total_days)
+        f"  {name}: ${round(results['money'], 2)} ({percent(results['money'])}%), "
+        f"max drop {results['drawdown']}%, trades {results['trades']}, "
+        f"days in market {results['days_held']}/{total_days}"
     )
 
 
-# top chart: AI, SMA rule, and buy and hold account values
-# bottom chart: the delta, AI money minus buy and hold money on each day
-# algorithm = which AI was used ("Decision tree" or "Random forest"), shown in the legend
-# saves it to results/ai_test/<TICKER>_ai_test.png and returns the file name
 def save_plot(ticker, test, ai, sma, buyhold, algorithm):
+    """Save the results chart to results/ai_test/ and return its file name.
+
+    Top: account value for the AI, the SMA rule, and buy and hold.
+    Bottom: AI money minus buy and hold money on each day.
+    """
     delta = []
     for i in range(len(ai["values"])):
         delta.append(ai["values"][i] - buyhold["values"][i])
 
     plt.figure(figsize=(10, 8))
     plt.subplot(2, 1, 1)
-    plt.plot(test.index, ai["values"], label="AI (" + algorithm + ")")
+    plt.plot(test.index, ai["values"], label=f"AI ({algorithm})")
     plt.plot(test.index, sma["values"], label="SMA20 > SMA50 rule")
     plt.plot(test.index, buyhold["values"], label="Buy and hold")
     plt.title(
-        ticker
-        + " test period "
-        + str(test.index[0].date())
-        + " to "
-        + str(test.index[-1].date())
-        + " (AI retrained every "
-        + str(RETRAIN_EVERY)
-        + " days, never sees the future)"
+        f"{ticker} test period {test.index[0].date()} to {test.index[-1].date()} "
+        f"(AI retrained every {RETRAIN_EVERY} days, never sees the future)"
     )
     plt.ylabel("Account value ($)")
     plt.legend()
@@ -448,27 +442,28 @@ def save_plot(ticker, test, ai, sma, buyhold, algorithm):
     plt.title("AI minus buy and hold (above 0 = AI is ahead)")
     plt.ylabel("Delta ($)")
     plt.tight_layout()
-    file_name = "results/ai_test/" + ticker + "_ai_test.png"
+    file_name = f"results/ai_test/{ticker}_ai_test.png"
     plt.savefig(file_name)
     plt.close()
     return file_name
 
 
-# runs the whole test for one stock: download, add indicators, walk through the test
-# period retraining the AI every RETRAIN_EVERY days, backtest all 3 strategies,
-# and check accuracy and the AI vs buy and hold delta
-# settings = AI settings from default_settings() (trading_bot_app.py passes its own)
-# returns a dict with everything (used by test_stock below and by trading_bot_app.py),
-# or a dict with just "error" if the stock can't be tested
 def run_test(ticker, settings=None):
+    """Run the whole test for one stock.
+
+    Downloads prices, adds indicators, walks through the test period retraining the AI, and
+    backtests all 3 strategies. Returns a dict with everything, or a dict with just "error"
+    if the stock can't be tested.
+    """
     if settings is None:
         settings = default_settings()
-    settings = dict(settings)  # copy, so the stopping point search doesn't change the app's settings
+    # copy, so the stopping point search doesn't change the app's settings
+    settings = dict(settings)
 
     ticker = ticker.strip().upper()
     df = download_data(ticker)
     if df is None:
-        return {"error": "no data found for " + ticker + ", check the ticker"}
+        return {"error": f"no data found for {ticker}, check the ticker"}
 
     # dates of the full download, saved before add_indicators drops the first ~50 days
     data_start = df.index[0].date()
@@ -477,7 +472,7 @@ def run_test(ticker, settings=None):
 
     df = add_indicators(df, settings["lookahead"])
     if len(df) < TEST_DAYS + 500:
-        return {"error": "not enough history for " + ticker + " (needs about 4+ years)"}
+        return {"error": f"not enough history for {ticker} (needs about 4+ years)"}
 
     test = df.iloc[-TEST_DAYS:]
     test_start = len(df) - TEST_DAYS
@@ -487,17 +482,13 @@ def run_test(ticker, settings=None):
     if settings.get("auto_depth"):
         if len(df) < 2 * TEST_DAYS + 500:
             return {
-                "error": "not enough history for "
-                + ticker
-                + " to find the stopping point (needs about 6+ years)"
+                "error": f"not enough history for {ticker} "
+                "to find the stopping point (needs about 6+ years)"
             }
         search = find_stopping_point(df, test_start, settings)
         settings["max_depth"] = search["best"]["depth"]
         settings["min_days"] = search["best"]["min_days"]
 
-    # iterative learning: step through the test period one block at a time.
-    # before each block the AI relearns from every day before it, so it keeps
-    # learning from new data like a real bot would
     walk = walk_forward(df, test_start, len(df), settings)
     ai_signals = walk["signals"]
     ai_probs = walk["probs"]
@@ -556,8 +547,8 @@ def run_test(ticker, settings=None):
     return result
 
 
-# one row of ai_summary.csv for a finished test
 def summary_row(result):
+    """One row of ai_summary.csv for a finished test."""
     row = {}
     row["ticker"] = result["ticker"]
     row["data_start"] = result["data_start"]
@@ -582,14 +573,16 @@ def summary_row(result):
     return row
 
 
-# runs the test for one stock, then prints and saves the results
-# returns a summary row for ai_summary.csv, or None if the stock can't be tested
-def test_stock(ticker, settings=None):
+def run_and_save(ticker, settings=None):
+    """Test one stock, then print and save the results.
+
+    Returns a row for ai_summary.csv, or None if the stock can't be tested.
+    """
     ticker = ticker.strip().upper()
-    print("Downloading " + ticker + "...")
+    print(f"Downloading {ticker}...")
     result = run_test(ticker, settings)
     if "error" in result:
-        print("  " + result["error"])
+        print(f"  {result['error']}")
         print()
         return None
 
@@ -601,26 +594,12 @@ def test_stock(ticker, settings=None):
     delta_money = result["delta_money"]
 
     print(
-        ticker
-        + " tested "
-        + str(test.index[0].date())
-        + " to "
-        + str(test.index[-1].date())
-        + ", AI retrained "
-        + str(result["retrains"])
-        + " times (data from "
-        + str(df.index[0].date())
-        + ")"
+        f"{ticker} tested {test.index[0].date()} to {test.index[-1].date()}, "
+        f"AI retrained {result['retrains']} times (data from {df.index[0].date()})"
     )
     print(
-        "  data: Yahoo Finance daily prices, "
-        + str(result["data_start"])
-        + " to "
-        + str(result["data_end"])
-        + " ("
-        + str(result["data_days"])
-        + " trading days), downloaded on "
-        + result["downloaded_on"]
+        f"  data: Yahoo Finance daily prices, {result['data_start']} to {result['data_end']} "
+        f"({result['data_days']} trading days), downloaded on {result['downloaded_on']}"
     )
     print_line("AI", ai, len(test))
     print_line("SMA rule", sma, len(test))
@@ -629,57 +608,35 @@ def test_stock(ticker, settings=None):
     if delta_money < 0:
         sign = "-"
     print(
-        "  AI vs buy and hold: "
-        + sign
-        + "$"
-        + format(abs(delta_money), ".2f")
-        + " ("
-        + format(result["delta_pct"], "+.1f")
-        + " percentage points)"
+        f"  AI vs buy and hold: {sign}${abs(delta_money):.2f} "
+        f"({result['delta_pct']:+.1f} percentage points)"
+    )
+    print(f"  AI accuracy: {result['accuracy']}% (always guessing 'up' = {result['always_up']}%)")
+    print(
+        f"  training accuracy {result['train_accuracy']}% "
+        f"vs test accuracy {result['accuracy']}%: {result['overfit_note']}"
     )
     print(
-        "  AI accuracy: "
-        + str(result["accuracy"])
-        + "% (always guessing 'up' = "
-        + str(result["always_up"])
-        + "%)"
-    )
-    print(
-        "  training accuracy "
-        + str(result["train_accuracy"])
-        + "% vs test accuracy "
-        + str(result["accuracy"])
-        + "%: "
-        + result["overfit_note"]
-    )
-    print(
-        "  tree size used: max depth "
-        + str(result["settings"]["max_depth"])
-        + ", min "
-        + str(result["settings"]["min_days"])
-        + " days per rule"
+        f"  tree size used: max depth {result['settings']['max_depth']}, "
+        f"min {result['settings']['min_days']} days per rule"
     )
     if result["search"] is not None:
         print()
         for line in describe_search(result["search"]).splitlines():
-            print("    " + line)
-        print("  saved " + save_search_plot(ticker, result["search"]))
+            print(f"    {line}")
+        print(f"  saved {save_search_plot(ticker, result['search'])}")
 
     rules = describe_model(result["model"], result["settings"])
-    rules_file = "results/ai_rules/" + ticker + "_ai_rules.txt"
-    f = open(rules_file, "w")
-    f.write(rules)
-    f.close()
-    plot_file = save_plot(
-        ticker, test, ai, sma, buyhold, result["settings"]["algorithm"]
-    )
-    print("  saved " + plot_file + " and " + rules_file)
+    rules_file = f"results/ai_rules/{ticker}_ai_rules.txt"
+    with open(rules_file, "w") as f:
+        f.write(rules)
+    plot_file = save_plot(ticker, test, ai, sma, buyhold, result["settings"]["algorithm"])
+    print(f"  saved {plot_file} and {rules_file}")
     print()
 
     return summary_row(result)
 
 
-# only runs when started as "python ai_engine.py", not when trading_bot_app.py imports this file
 if __name__ == "__main__":
     os.makedirs("results/ai_test", exist_ok=True)
     os.makedirs("results/ai_rules", exist_ok=True)
@@ -698,7 +655,7 @@ if __name__ == "__main__":
 
     summary = []
     for t in tickers:
-        row = test_stock(t, settings)
+        row = run_and_save(t, settings)
         if row is not None:
             summary.append(row)
 
@@ -712,24 +669,10 @@ if __name__ == "__main__":
             if row["ai_pct"] > row["buyhold_pct"]:
                 beat_buyhold += 1
             total_delta += row["ai_vs_buyhold_pct"]
+        print(f"AI beat the SMA rule on {beat_sma} of {len(summary)} stocks")
+        print(f"AI beat buy and hold on {beat_buyhold} of {len(summary)} stocks")
         print(
-            "AI beat the SMA rule on "
-            + str(beat_sma)
-            + " of "
-            + str(len(summary))
-            + " stocks"
-        )
-        print(
-            "AI beat buy and hold on "
-            + str(beat_buyhold)
-            + " of "
-            + str(len(summary))
-            + " stocks"
-        )
-        print(
-            "average AI vs buy and hold delta: "
-            + format(total_delta / len(summary), "+.1f")
-            + " percentage points"
+            f"average AI vs buy and hold delta: {total_delta / len(summary):+.1f} percentage points"
         )
         pd.DataFrame(summary).to_csv("results/ai_test/ai_summary.csv", index=False)
         print("saved results/ai_test/ai_summary.csv")
